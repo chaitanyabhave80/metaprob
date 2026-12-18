@@ -1,0 +1,23 @@
+# generated reports
+reports/
+meta-reports/
+forensic-reports/
+
+# media — never commit the camera roll
+*.jpg
+*.jpeg
+*.png
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.heic
+
+# python
+__pycache__/
+*.pyc
+
+# old release packages
+*.zip.gh_token
+push.sh
+.gh_token
