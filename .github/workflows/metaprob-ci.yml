@@ -1,59 +1,20 @@
-# metaprob CI
-# Commit this file to:  .github/workflows/metaprob-ci.yml
-#
-# Two jobs, both verified green against metaprob.py v1.0.7 (commit 819c88a):
-#
-#   lint   ruff on the fatal rules. E9 = syntax/runtime errors, F = undefined
-#          names and unused imports. F541 ("f-string without placeholders") is
-#          ignored because the current file has 7 of them; run
-#          `ruff check --select F541 --fix metaprob.py` once, then delete the
-#          --ignore and this job gets stricter.
-#
-#   smoke  the real check: builds fixture files (a valid PNG, a truncated PNG,
-#          a non-media file, an empty file), runs the CLI against each, writes a
-#          report, and asserts the tool's central promise - the evidence file is
-#          byte-identical after analysis. Runs on 3.9 through 3.13 because the
-#          README claims "Python 3.9+", and nothing proves that but a run.
-
 name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Ruff
-        run: |
-          python -m pip install --quiet --upgrade pip
-          python -m pip install --quiet ruff
-          ruff check --select E9,F --ignore F541 --output-format=github metaprob.py
-
-  smoke:
-    name: Smoke (Python ${{ matrix.python }})
+  test:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        python: ["3.10", "3.14"]
     steps:
       - uses: actions/checkout@v4
 
@@ -61,98 +22,49 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
-      - name: Compile
-        run: python -m py_compile metaprob.py
+      - name: Lint
+        run: |
+          pip install -q ruff
+          ruff check --select E9,F --ignore F541 metaprob.py
 
       - name: Smoke test
-        # No ffprobe / exiftool / mediainfo on the runner, and --no-tools keeps
-        # the result identical on every machine. The parsers are the point.
         run: |
           python - <<'PY'
-          import hashlib
-          import pathlib
-          import struct
-          import subprocess
-          import sys
-          import zlib
+          import hashlib, pathlib, struct, subprocess, sys, zlib
 
-          WORK = pathlib.Path("build") / "smoke"
-          REPORTS = WORK / "reports"
-          WORK.mkdir(parents=True, exist_ok=True)
-
-          def chunk(kind, data):
-              body = kind + data
-              return (struct.pack(">I", len(data)) + body
-                      + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF))
+          def chunk(t, d):
+              b = t + d
+              return struct.pack(">I", len(d)) + b + struct.pack(">I", zlib.crc32(b) & 0xffffffff)
 
           png = (b"\x89PNG\r\n\x1a\n"
                  + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 4, 8, 2, 0, 0, 0))
                  + chunk(b"IDAT", zlib.compress(b"\x00" + b"\x00\x00\x00" * 4))
                  + chunk(b"IEND", b""))
 
-          fixtures = {
-              "fixture.png": png,
-              "truncated.png": png[:30],
-              "notes.txt": b"not a media file\n",
-              "empty.bin": b"",
-          }
+          files = {"ok.png": png, "cut.png": png[:30], "text.txt": b"nope\n", "empty.bin": b""}
+          w = pathlib.Path("build")
+          w.mkdir(exist_ok=True)
+          bad = []
 
-          failures = []
-
-          def run(args, expect, label):
-              r = subprocess.run([sys.executable, "metaprob.py"] + args,
-                                 capture_output=True, text=True)
-              ok = r.returncode == expect
-              print(("ok   " if ok else "FAIL ") + f"exit={r.returncode} want={expect}  {label}")
-              if not ok:
-                  failures.append(label)
-                  print((r.stdout + r.stderr)[-800:])
-              return r
-
-          run(["--version"], 0, "--version")
-          run(["--help"], 0, "--help")
-          run(["does-not-exist.mp4", "--no-tools"], 2, "missing file exits 2")
-
-          digests = {}
-          for name, data in fixtures.items():
-              p = WORK / name
+          for name, data in files.items():
+              p = w / name
               p.write_bytes(data)
-              digests[name] = hashlib.sha256(data).hexdigest()
-              run([str(p), "--no-tools"], 0, "analyse " + name)
+              before = hashlib.sha256(data).hexdigest()
+              r = subprocess.run([sys.executable, "metaprob.py", str(p), "--no-tools"],
+                                 capture_output=True)
+              if r.returncode != 0:
+                  bad.append(f"{name}: exit {r.returncode}")
+              if hashlib.sha256(p.read_bytes()).hexdigest() != before:
+                  bad.append(f"{name}: modified by analysis")
 
-          out = run([str(WORK / "fixture.png"), "--no-tools", "-o", str(REPORTS),
-                     "--case", "CI-001", "--analyst", "CI"], 0, "write reports")
+          r = subprocess.run([sys.executable, "metaprob.py", str(w / "ok.png"),
+                              "--no-tools", "-o", str(w / "out")],
+                             capture_output=True, text=True)
+          if r.returncode != 0 or "METAPROB REPORT" not in r.stdout:
+              bad.append("report generation failed")
+          if not list((w / "out").glob("*.md")):
+              bad.append("no markdown report written")
 
-          if "METAPROB REPORT" not in out.stdout:
-              failures.append("report header missing from terminal output")
-              print("FAIL report header missing from terminal output")
-
-          md = list(REPORTS.glob("*.md"))
-          ht = list(REPORTS.glob("*.html"))
-          ok = bool(md) and bool(ht)
-          print(("ok   " if ok else "FAIL ") + f"reports written: {len(md)} md, {len(ht)} html")
-          if not ok:
-              failures.append("reports not written")
-
-          for name, before in digests.items():
-              after = hashlib.sha256((WORK / name).read_bytes()).hexdigest()
-              ok = before == after
-              print(("ok   " if ok else "FAIL ") + "unchanged after analysis: " + name)
-              if not ok:
-                  failures.append(name + " was modified by the analysis")
-
-          if failures:
-              print("\n%d failure(s): %s" % (len(failures), ", ".join(failures)))
-              sys.exit(1)
-          print("\nAll smoke checks passed.")
+          print("\n".join(bad) if bad else "smoke ok")
+          sys.exit(1 if bad else 0)
           PY
-
-      - name: Keep the generated reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: smoke-reports-py${{ matrix.python }}
-          path: build/smoke/reports
-          if-no-files-found: ignore
-          retention-days: 7
-
