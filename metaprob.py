@@ -21,7 +21,7 @@ Usage:
     python3 metaprob.py clip.mp4 --case CASE-2026-014 --analyst "Your Name"
     python3 metaprob.py --version
 
-Requires: Python 3.9+. Optional: ffprobe, exiftool, mediainfo (auto-detected).
+Requires: Python 3.10+. Optional: ffprobe, exiftool, mediainfo (auto-detected).
 """
 
 from __future__ import annotations
