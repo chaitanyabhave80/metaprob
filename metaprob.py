@@ -18,10 +18,10 @@ Usage:
     python3 metaprob.py                    # interactive menu
     python3 metaprob.py clip.mp4           # analyse, print to terminal
     python3 metaprob.py clip.mp4 -o out/   # also write .md + .html
-    python3 metaprob.py clip.mp4 --case CASE-2026-014 --analyst "C. Bhave"
+    python3 metaprob.py clip.mp4 --case CASE-2026-014 --analyst "Your Name"
     python3 metaprob.py --version
 
-Requires: Python 3.10+. Optional: ffprobe, exiftool, mediainfo (auto-detected).
+Requires: Python 3.9+. Optional: ffprobe, exiftool, mediainfo (auto-detected).
 """
 
 from __future__ import annotations
@@ -43,8 +43,8 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.0.7"
-BUILD = "2026-12-17 11:05 IST"
+VERSION = "1.0.8"
+BUILD = "2026-12-22 14:40 IST"
 
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 MAC_EPOCH = dt.datetime(1904, 1, 1, tzinfo=dt.timezone.utc)   # QuickTime/MP4
@@ -1571,6 +1571,27 @@ def parse_jpeg(a: Analysis):
                   int.from_bytes(data[body:body + 2], "big"), pos)
 
         pos = body_end
+
+    # --- end of image: is EOI present, and does anything follow it? ---------
+    # The walk above stops at SOS, so the entropy-coded data is never read.
+    # A JPEG ends with FF D9; inside scan data that pair can only be an EOI
+    # (0xFF is always stuffed as FF 00), so a backwards search is safe.
+    try:
+        eoi = data.rfind(b"\xff\xd9")
+    except AttributeError:
+        eoi = bytes(data).rfind(b"\xff\xd9")
+    if eoi < 0:
+        a.flag("MEDIUM", "JPEG has no EOI marker",
+               f"No end-of-image marker (FF D9) anywhere in {n:,} bytes. The "
+               "file is truncated or its image data is incomplete.")
+    else:
+        trailing = n - (eoi + 2)
+        if trailing > 0:
+            a.add("container", "jpeg.trailing_data",
+                  f"{trailing} byte(s) after EOI", eoi + 2)
+            a.flag("MEDIUM", "Data after JPEG end marker",
+                   f"{trailing} byte(s) follow the EOI marker at 0x{eoi:x}. "
+                   "This can hide an appended payload.")
 
     if app_counts:
         a.add("jpeg", "APPn.segment_counts",

@@ -79,6 +79,7 @@ Reports default to a `meta-reports/` folder next to where you run it.
 
 ## Version history
 
+- **v1.0.8** — JPEG end-of-image marker is now checked: a missing `FF D9` is reported as truncation, and bytes after it as an appended payload
 - **v1.0.7** — XMP inside an MP4 `uuid` box is now decoded; an unreadable file
   or unwritable report folder reports a clean error instead of a traceback;
   rotation is reported as −180…180 to match ffprobe
