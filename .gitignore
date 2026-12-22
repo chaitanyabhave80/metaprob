@@ -18,6 +18,6 @@ __pycache__/
 *.pyc
 
 # old release packages
-*.zip.gh_token
-push.sh
+*.zip
 .gh_token
+push.sh
