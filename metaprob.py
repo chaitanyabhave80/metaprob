@@ -3,8 +3,8 @@
 metaprob.py - read-only deep metadata / container forensics for media files.
 
 Built for Termux (also runs on Linux/macOS/Windows). It never modifies the
-evidence file: every operation opens it read-only and the tool re-verifies the
-hash at the end of an analysis so you can prove nothing changed.
+evidence file: every operation opens it read-only, and the report prints the
+command to re-hash it so you can prove nothing changed.
 
 What it does that `ffprobe` alone does not:
   * walks the ISO-BMFF box tree (MP4/MOV/M4A/3GP/HEIC) byte by byte, with offsets
