@@ -72,6 +72,37 @@ jobs:
                         + b"\x00" * 24 + struct.pack(">I", 3)))
               return (box(b"ftyp", b"mp42" + struct.pack(">I", 0) + b"mp42")
                       + box(b"moov", mv + box(b"trak", tkhd(t1, 1)) + box(b"trak", tkhd(t2, 2))))
+          def mkv(n):
+              def vint(v):
+                  for length in range(1, 9):
+                      if v < (1 << (7 * length)) - 1:
+                          return (v | (1 << (7 * length))).to_bytes(length, "big")
+                  raise ValueError
+
+              def el(eid, p):
+                  return eid + vint(len(p)) + p
+
+              def uint(v):
+                  return v.to_bytes(max(1, (v.bit_length() + 7) // 8), "big")
+
+              ebml = el(b"\x1a\x45\xdf\xa3",
+                        el(b"\x42\x82", b"matroska") + el(b"\x42\x87", b"\x04")
+                        + el(b"\x42\x86", b"\x01") + el(b"\x42\xf7", b"\x01")
+                        + el(b"\x42\xf2", b"\x04") + el(b"\x42\xf3", b"\x08")
+                        + el(b"\x42\x85", b"\x02"))
+              info = el(b"\x15\x49\xa9\x66",
+                        el(b"\x2a\xd7\xb1", b"\x0f\x42\x40")
+                        + el(b"\x4d\x80", b"metaprob") + el(b"\x57\x41", b"metaprob")
+                        + el(b"\x44\x89", b"\x40\x7f\x40\x00\x00\x00\x00\x00"))
+              clusters = b"".join(
+                  el(b"\x1f\x43\xb6\x75", el(b"\xe7", uint(i)) + el(b"\xa3", b"\x00" * 8))
+                  for i in range(n))
+              cues = el(b"\x1c\x53\xbb\x6b", b"".join(
+                  el(b"\xbb", el(b"\xb3", uint(i))
+                     + el(b"\xb7", el(b"\xf7", uint(1)) + el(b"\xf1", uint(i))))
+                  for i in range(n)))
+              return ebml + el(b"\x18\x53\x80\x67", info + clusters + cues)
+
 
           files = {
               "ok.png": png,
@@ -82,6 +113,7 @@ jobs:
               "broken.mp4": struct.pack(">I", 24) + b"ftyp" + b"mp42" + b"\x00" * 4 + b"mp42" + b"\xff" * 60,
               "a.mp4": mp4(3866588143, 3866588143),
               "b.mp4": mp4(3866588143, 3866590000),
+              "many.mkv": mkv(800),
               "text.txt": b"nope\n",
               "empty.bin": b"",
           }
@@ -113,6 +145,10 @@ jobs:
               bad.append("broken.mp4: reported 'No user metadata' for a truncated file")
           if "JPEG has no EOI marker" in out["ok.jpg"] or "Data after JPEG end marker" in out["ok.jpg"]:
               bad.append("ok.jpg: false EOI finding on a clean JPEG")
+          if "Container could not be parsed completely" in out["many.mkv"]:
+              bad.append("many.mkv: false 'could not be parsed' on a valid many-cluster MKV")
+          if "cue.count" not in out["many.mkv"] or "cluster.count" not in out["many.mkv"]:
+              bad.append("many.mkv: cluster/cue counts missing")
 
           r = subprocess.run([sys.executable, "metaprob.py", str(w / "ok.png"),
                               "--no-tools", "-o", str(w / "out")],

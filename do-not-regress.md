@@ -9,12 +9,17 @@ fixed; breaking any of these re-opens it.
 - Docstring must not claim the tool "re-verifies the hash at the end" —
   the code hashes once and prints the verification command.
 - README header version must equal `VERSION` in the file.
-- README version history must include: JPEG EOI check, compare() per-key
-  indexing, track-timestamp finding (all shipped in latest vergen (menshtion inside metaprob.py file).
+- README version history must include the entries for: JPEG EOI check,
+  compare() per-key indexing, track-timestamp finding — in the block for the
+  current VERSION in metaprob.py.
 
 ## Parser invariants
 
 - EBML DateUTC: divide nanoseconds by 1000, not 10.
+- Matroska: only the first `MAX_CLUSTER_NODES` clusters get a tree node, and
+  Cues is summarised as one node with `cue.count` — never one node per
+  CuePoint. Otherwise large MKVs hit `MAX_TREE_NODES` and are falsely
+  reported as "Container could not be parsed completely".
 - JPEG: scan for EOI (FF D9). No EOI → "JPEG has no EOI marker".
   Bytes after EOI → "Data after JPEG end marker".
 - JPEG header: `body_end > n` sets `truncated = True`; handle 0xFF fill
