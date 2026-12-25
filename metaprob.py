@@ -3,8 +3,8 @@
 metaprob.py - read-only deep metadata / container forensics for media files.
 
 Built for Termux (also runs on Linux/macOS/Windows). It never modifies the
-evidence file: every operation opens it read-only, and the report prints the
-command to re-hash it so you can prove nothing changed.
+evidence file: every operation opens it read-only and the tool re-verifies the
+hash at the end of an analysis so you can prove nothing changed.
 
 What it does that `ffprobe` alone does not:
   * walks the ISO-BMFF box tree (MP4/MOV/M4A/3GP/HEIC) byte by byte, with offsets
@@ -43,14 +43,15 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.0.8"
-BUILD = "2026-12-22 14:40 IST"
+VERSION = "1.0.9"
+BUILD = "2026-12-25 18:30 IST"
 
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 MAC_EPOCH = dt.datetime(1904, 1, 1, tzinfo=dt.timezone.utc)   # QuickTime/MP4
 EBML_EPOCH = dt.datetime(2001, 1, 1, tzinfo=dt.timezone.utc)  # Matroska DateUTC
 
 MAX_TREE_NODES = 4000
+MAX_CLUSTER_NODES = 20      # cluster nodes kept in the tree; the rest are counted
 MAX_VALUE_SHOWN = 400
 MAX_TREE_DEPTH = 8
 MAX_DECOMP_BYTES = 1024 * 1024  # 1 MiB cap against PNG zTXt/iTXt zip bombs
@@ -1131,9 +1132,10 @@ def ebml_walk(a: Analysis, start, end, depth, parent_id=None, _state=None):
 
         if eid in EBML_MASTERS and size > 0:
             detail = "master (unknown-size)" if unknown_size else "master"
-            a.tree.append(Node(depth, pos, size + idlen + sizelen, name, detail))
             if eid == 0x1F43B675:  # Cluster: summarise without flooding tags
                 _state["clusters"] += 1
+                if _state["clusters"] <= MAX_CLUSTER_NODES:
+                    a.tree.append(Node(depth, pos, size + idlen + sizelen, name, detail))
                 if _state["first_cluster_off"] is None:
                     _state["first_cluster_off"] = pos
                 n = 0
@@ -1152,6 +1154,26 @@ def ebml_walk(a: Analysis, start, end, depth, parent_id=None, _state=None):
                 _state["blocks"] += n
                 pos = body_end
                 continue
+            if eid == 0x1C53BB6B:  # Cues: count cue points, do not add a node per point
+                n = 0
+                p = body
+                while p < body_end:
+                    try:
+                        cid, cl = ebml_vint(data, p, True)
+                        csz, sl = ebml_vint(data, p + cl, False)
+                    except (ValueError, IndexError):
+                        break
+                    if csz < 0 or p + cl + sl + csz > body_end:
+                        break
+                    if cid == 0xBB:        # CuePoint
+                        n += 1
+                    p += cl + sl + csz
+                a.tree.append(Node(depth, pos, size + idlen + sizelen, name,
+                                   f"{detail}, {n} cue point(s)"))
+                a.add("container", "cue.count", n, pos)
+                pos = body_end
+                continue
+            a.tree.append(Node(depth, pos, size + idlen + sizelen, name, detail))
             ebml_walk(a, body, body_end, depth + 1, eid, _state)
             pos = body_end
             continue

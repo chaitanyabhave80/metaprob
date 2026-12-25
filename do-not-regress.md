@@ -10,7 +10,7 @@ fixed; breaking any of these re-opens it.
   the code hashes once and prints the verification command.
 - README header version must equal `VERSION` in the file.
 - README version history must include: JPEG EOI check, compare() per-key
-  indexing, track-timestamp finding (all shipped in v1.0.8).
+  indexing, track-timestamp finding (all shipped in latest vergen (menshtion inside metaprob.py file).
 
 ## Parser invariants
 
