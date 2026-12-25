@@ -55,4 +55,6 @@ fixed; breaking any of these re-opens it.
   "No user metadata".
 - Appended JPEG → "Data after JPEG end marker".
 - Truncated JPEG → "JPEG has no EOI marker".
+- Many-cluster MKV → no "Container could not be parsed completely";
+  cue.count and cluster.count present.
 - Multi-track compare shows `tkhd.creation_time` differing.
