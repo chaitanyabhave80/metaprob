@@ -4,7 +4,7 @@ Read-only deep metadata and container forensics for images, video and audio.
 Pure Python standard library — no network, no cloud, no AI in the output path.
 The same file always produces the same report.
 
-**v1.0.9**
+**v1.0.10**
 
 ## Read this first
 
@@ -80,6 +80,7 @@ Reports default to a `meta-reports/` folder next to where you run it.
 
 ## Version history
 
+- **v1.0.10** — batch mode: an empty answer at the folder prompt no longer resolves to the current directory and scans it
 - **v1.0.9** — Matroska tree no longer fills with cluster and cue-point nodes; large MKVs no longer hit the 4000-node cap and stop parsing early
 - **v1.0.8** — JPEG end-of-image marker is now checked (missing `FF D9` → truncation, bytes after it → appended payload); compare mode indexes duplicate tag names instead of overwriting them; tracks written at different times are reported
 - **v1.0.7** — XMP inside an MP4 `uuid` box is now decoded; an unreadable file

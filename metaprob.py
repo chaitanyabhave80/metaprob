@@ -43,8 +43,8 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.0.9"
-BUILD = "2026-12-25 18:30 IST"
+VERSION = "1.0.10"
+BUILD = "2026-12-26 10:30 IST"
 
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 MAC_EPOCH = dt.datetime(1904, 1, 1, tzinfo=dt.timezone.utc)   # QuickTime/MP4
@@ -2745,6 +2745,8 @@ def menu():
                 close(a)
         elif choice == "3":
             raw = ask(" Folder path: ")
+            if not raw or raw.lower() == "q":
+                continue
             folder = Path(raw).expanduser().resolve()
             if not folder.is_dir():
                 print(f" Not a folder: {folder}")
